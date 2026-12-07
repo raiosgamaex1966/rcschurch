@@ -17,10 +17,42 @@ const jetbrainsMono = JetBrains_Mono({
   display: "swap",
 });
 
+const appUrl =
+  process.env.NEXT_PUBLIC_APP_URL ||
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : process.env.VERCEL_URL
+    ? `https://${process.env.VERCEL_URL}`
+    : "http://localhost:3000");
+
 export const metadata: Metadata = {
-  title: "RCS Church — CRM e Gestão de Igrejas",
+  metadataBase: new URL(appUrl),
+  title: "RCS Church — CRM, Células & Portal do Membro",
   description:
-    "Plataforma completa para administração da RCS Church: membros, famílias, células, ministérios, dízimos e ofertas com PIX, secretaria, patrimônio e automação WhatsApp com IA.",
+    "Plataforma completa para administração da RCS Church: membros, famílias, células, ministérios, dízimos e ofertas com PIX, secretaria, patrimônio, mural do membro e automação WhatsApp com IA.",
+  openGraph: {
+    type: "website",
+    locale: "pt_BR",
+    siteName: "RCS Church",
+    title: "RCS Church — Igreja em Células · Gestão & Portal do Membro",
+    description:
+      "Pastoreie pessoas e multiplique células com clareza. Painel pastoral, gestão de células, mural e portal do membro em um só lugar.",
+    images: [
+      {
+        url: "/og-image.jpg",
+        width: 1200,
+        height: 630,
+        alt: "RCS Church — Igreja em Células · Gestão & Portal do Membro",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "RCS Church — Igreja em Células · Gestão & Portal do Membro",
+    description:
+      "Painel pastoral, gestão de células, mural e portal do membro em um só lugar.",
+    images: ["/og-image.jpg"],
+  },
 };
 
 const themeInitScript = `
