@@ -33,12 +33,19 @@ import {
   Heart,
   UserCheck,
   Smartphone,
+  Building2,
+  AlertTriangle,
+  Lock,
 } from "lucide-react";
 import { RcsLogo } from "./RcsLogo";
 import { ToastProvider, useToast } from "./ui/GlassPrimitives";
 
 export interface AuthUser {
   id: number;
+  churchId?: number | null;
+  churchStatus?: string | null;
+  churchName?: string | null;
+  churchSuspendedReason?: string | null;
   name: string;
   email: string;
   role: string;
@@ -135,6 +142,15 @@ const MEMBER_NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
       { href: "/mural?aba=escalas", label: "Minhas Escalas", icon: UserCheck },
       { href: "/mural?aba=pix", label: "Dízimos & PIX", icon: QrCode },
       { href: "/mural?aba=oracao", label: "Pedidos de Oração", icon: Heart },
+    ],
+  },
+];
+
+const SAAS_NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
+  {
+    title: "Administração SaaS",
+    items: [
+      { href: "/saas", label: "Igrejas & Assinaturas", icon: Building2, badge: "SaaS" },
     ],
   },
 ];
@@ -239,8 +255,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   );
 
   const ensureDemoSession = useCallback(async (): Promise<boolean> => {
-    return switchDemoRole("admin");
-  }, [switchDemoRole]);
+    return false;
+  }, []);
 
   const refreshUser = useCallback(async () => {
     try {
@@ -249,14 +265,12 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       const data = (await res.json()) as { user: AuthUser | null; loggedOut?: boolean };
       if (data.user) {
         setUser(data.user);
-      } else if (!data.loggedOut) {
-        // Auto-activate demo mode seamlessly on first visit so user can explore inside right away
-        await ensureDemoSession();
       } else {
         setUser(null);
+        router.replace("/login");
       }
     } catch {}
-  }, [ensureDemoSession]);
+  }, [router]);
 
   useEffect(() => {
     void refreshUser();
@@ -286,17 +300,28 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   };
 
   const isMember = user?.role === "membro";
+  const isSuperAdmin = user?.role === "superadmin";
 
-  // Redirect members away from restricted administrative pages
+  // Redirect members away from restricted administrative pages, and superadmin to /saas
   useEffect(() => {
-    if (isMember && !MEMBER_ALLOWED_PATHS.has(pathname)) {
+    if (isSuperAdmin && pathname !== "/saas") {
+      router.replace("/saas");
+    } else if (isMember && !MEMBER_ALLOWED_PATHS.has(pathname)) {
       router.replace("/mural");
     }
-  }, [isMember, pathname, router]);
+  }, [isSuperAdmin, isMember, pathname, router]);
 
-  const activeNavGroups = isMember ? MEMBER_NAV_GROUPS : STAFF_NAV_GROUPS;
+  const activeNavGroups = isSuperAdmin
+    ? SAAS_NAV_GROUPS
+    : isMember
+    ? MEMBER_NAV_GROUPS
+    : STAFF_NAV_GROUPS;
   const activeAllNav = activeNavGroups.flatMap((g) => g.items);
-  const activeMobileTabs = isMember ? MEMBER_MOBILE_TABS : STAFF_MOBILE_TABS;
+  const activeMobileTabs = isSuperAdmin
+    ? SAAS_NAV_GROUPS[0].items
+    : isMember
+    ? MEMBER_MOBILE_TABS
+    : STAFF_MOBILE_TABS;
 
   const currentNav =
     activeAllNav.find((n) => {
@@ -529,34 +554,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                   </kbd>
                 </button>
 
-                {/* Demo quick toggle: Staff <-> Membro */}
-                {user?.isDemo && (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const next = isMember ? "admin" : "membro";
-                      const ok = await switchDemoRole(next);
-                      if (ok) {
-                        toast(
-                          next === "membro"
-                            ? "Modo App do Membro ativado (Felipe Rocha · Célula Videira)"
-                            : "Voltou ao Painel Pastoral (Pr. Rafael Costa)",
-                          "info"
-                        );
-                        router.push(next === "membro" ? "/mural" : "/");
-                        router.refresh();
-                      }
-                    }}
-                    className="hidden md:inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-[var(--sig-soft)] text-[var(--sig-text)] text-xs font-semibold hover:opacity-90 transition-opacity whitespace-nowrap cursor-pointer"
-                    title="Alternar rapidamente entre Painel Pastoral e App do Membro"
-                  >
-                    <Smartphone className="w-3.5 h-3.5" />
-                    <span>{isMember ? "Voltar p/ Pastor" : "Ver como Membro"}</span>
-                  </button>
-                )}
-
                 {/* Quick create dropdown */}
-                {isMember ? (
+                {isSuperAdmin ? null : isMember ? (
                   <Link
                     href="/mural?aba=pix"
                     className="rcs-btn-sig h-9 px-3.5 text-xs inline-flex items-center gap-1.5 whitespace-nowrap"
@@ -654,7 +653,44 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
             {/* Page body */}
             <main className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-7 py-5 pb-24 lg:pb-7 min-w-0">
-              {children}
+              {!isSuperAdmin &&
+              (user?.churchStatus === "suspenso" || user?.churchStatus === "cancelado") ? (
+                <div className="max-w-lg mx-auto my-12 rcs-card p-7 text-center space-y-4 border border-[var(--bad)]/35">
+                  <div className="w-12 h-12 rounded-2xl bg-[var(--bad-soft)] text-[var(--bad)] flex items-center justify-center mx-auto">
+                    <Lock className="w-6 h-6" />
+                  </div>
+                  <h2 className="text-xl font-bold text-[var(--ink)]">
+                    Acesso Suspenso
+                  </h2>
+                  <p className="text-sm text-[var(--muted)] leading-relaxed">
+                    {user.churchSuspendedReason ||
+                      "O acesso desta igreja foi suspenso ou cancelado por pendência financeira. Entre em contato com a administração do sistema para regularizar."}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="rcs-btn-ghost px-4 py-2 text-xs font-semibold inline-flex items-center gap-1.5"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Sair da conta</span>
+                  </button>
+                </div>
+              ) : (
+                <>
+                  {!isSuperAdmin &&
+                    !isMember &&
+                    user?.churchStatus === "inadimplente" && (
+                      <div className="mb-4 rounded-2xl px-4 py-3 bg-[var(--warn-soft)] border border-[var(--warn)]/35 text-xs text-[var(--warn)] flex items-center gap-2.5">
+                        <AlertTriangle className="w-4 h-4 shrink-0" />
+                        <span>
+                          <strong>Pendência financeira:</strong> há uma fatura em atraso para{" "}
+                          {user.churchName || "sua igreja"}. Regularize para evitar a suspensão do acesso.
+                        </span>
+                      </div>
+                    )}
+                  {children}
+                </>
+              )}
             </main>
           </div>
         </div>

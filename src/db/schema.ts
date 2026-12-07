@@ -8,12 +8,34 @@ import {
   real,
 } from "drizzle-orm/pg-core";
 
+export const churches = pgTable("churches", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  slug: text("slug").notNull().unique(),
+  cnpj: text("cnpj"),
+  pastorName: text("pastor_name").notNull(),
+  email: text("email").notNull(),
+  phone: text("phone"),
+  city: text("city").default("São Paulo"),
+  state: text("state").default("SP"),
+  plan: text("plan").notNull().default("pro"), // basico | pro | enterprise
+  monthlyPriceCents: integer("monthly_price_cents").notNull().default(19900),
+  status: text("status").notNull().default("ativo"), // ativo | teste | inadimplente | suspenso | cancelado
+  billingDueDate: text("billing_due_date"),
+  lastPaymentDate: text("last_payment_date"),
+  suspendedReason: text("suspended_reason"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
+  churchId: integer("church_id").references(() => churches.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
   passwordHash: text("password_hash").notNull(),
-  role: text("role").notNull().default("membro"), // admin | pastor | lider | tesoureiro | secretaria | membro
+  role: text("role").notNull().default("membro"), // superadmin | admin | pastor | lider | tesoureiro | secretaria | membro
   roleLabel: text("role_label").notNull().default("Membro"),
   avatarInitials: text("avatar_initials").notNull().default("RC"),
   phone: text("phone"),
@@ -26,6 +48,7 @@ export const users = pgTable("users", {
 
 export const churchSettings = pgTable("church_settings", {
   id: serial("id").primaryKey(),
+  churchId: integer("church_id").references(() => churches.id, { onDelete: "cascade" }),
   name: text("name").notNull().default("RCS Church"),
   slogan: text("slogan").notNull().default("Uma igreja em células, vivendo o amor e multiplicando discípulos"),
   cnpj: text("cnpj").notNull().default("18.492.731/0001-54"),
@@ -56,6 +79,7 @@ export const churchSettings = pgTable("church_settings", {
 
 export const families = pgTable("families", {
   id: serial("id").primaryKey(),
+  churchId: integer("church_id").references(() => churches.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   surname: text("surname").notNull(),
   headName: text("head_name").notNull(),
@@ -70,6 +94,7 @@ export const families = pgTable("families", {
 
 export const cellGroups = pgTable("cell_groups", {
   id: serial("id").primaryKey(),
+  churchId: integer("church_id").references(() => churches.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   network: text("network").notNull(), // Rede Jovem | Rede Casais | Rede Família | Rede Mulheres | Rede Homens | Rede Teens
   leaderName: text("leader_name").notNull(),
@@ -90,6 +115,7 @@ export const cellGroups = pgTable("cell_groups", {
 
 export const members = pgTable("members", {
   id: serial("id").primaryKey(),
+  churchId: integer("church_id").references(() => churches.id, { onDelete: "cascade" }),
   code: text("code").notNull().unique(),
   fullName: text("full_name").notNull(),
   email: text("email"),
@@ -117,6 +143,7 @@ export const members = pgTable("members", {
 
 export const cellReports = pgTable("cell_reports", {
   id: serial("id").primaryKey(),
+  churchId: integer("church_id").references(() => churches.id, { onDelete: "cascade" }),
   cellGroupId: integer("cell_group_id")
     .notNull()
     .references(() => cellGroups.id, { onDelete: "cascade" }),
@@ -147,6 +174,7 @@ export const cellAttendance = pgTable("cell_attendance", {
 
 export const ministries = pgTable("ministries", {
   id: serial("id").primaryKey(),
+  churchId: integer("church_id").references(() => churches.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   category: text("category").notNull(), // Louvor | Infantil | Mídia | Acolhimento | Intercessão | Ação Social | Ensino | Jovens
   leaderName: text("leader_name").notNull(),
@@ -160,6 +188,7 @@ export const ministries = pgTable("ministries", {
 
 export const ministrySchedules = pgTable("ministry_schedules", {
   id: serial("id").primaryKey(),
+  churchId: integer("church_id").references(() => churches.id, { onDelete: "cascade" }),
   ministryId: integer("ministry_id")
     .notNull()
     .references(() => ministries.id, { onDelete: "cascade" }),
@@ -176,6 +205,7 @@ export const ministrySchedules = pgTable("ministry_schedules", {
 
 export const transactions = pgTable("transactions", {
   id: serial("id").primaryKey(),
+  churchId: integer("church_id").references(() => churches.id, { onDelete: "cascade" }),
   code: text("code").notNull().unique(),
   type: text("type").notNull(), // entrada | saida
   category: text("category").notNull(), // dizimo | oferta | oferta_celula | missoes | primicias | evento | aluguel | energia_agua | folha | manutencao | acao_social | equipamentos | outros
@@ -196,6 +226,7 @@ export const transactions = pgTable("transactions", {
 
 export const secretaryDocuments = pgTable("secretary_documents", {
   id: serial("id").primaryKey(),
+  churchId: integer("church_id").references(() => churches.id, { onDelete: "cascade" }),
   protocol: text("protocol").notNull().unique(),
   type: text("type").notNull(), // certificado_batismo | carta_transferencia | apresentacao_crianca | ata_reuniao | oficio | pedido_oracao
   title: text("title").notNull(),
@@ -210,6 +241,7 @@ export const secretaryDocuments = pgTable("secretary_documents", {
 
 export const assets = pgTable("assets", {
   id: serial("id").primaryKey(),
+  churchId: integer("church_id").references(() => churches.id, { onDelete: "cascade" }),
   tagCode: text("tag_code").notNull().unique(),
   name: text("name").notNull(),
   category: text("category").notNull(), // som_video | instrumentos | mobiliario | informatica | climatizacao | imovel | veiculo
@@ -225,6 +257,7 @@ export const assets = pgTable("assets", {
 
 export const events = pgTable("events", {
   id: serial("id").primaryKey(),
+  churchId: integer("church_id").references(() => churches.id, { onDelete: "cascade" }),
   title: text("title").notNull(),
   category: text("category").notNull(), // culto | conferencia | batismo | treinamento | encontro | reuniao | celula_especial
   startDate: text("start_date").notNull(),
@@ -240,6 +273,7 @@ export const events = pgTable("events", {
 
 export const whatsappAutomations = pgTable("whatsapp_automations", {
   id: serial("id").primaryKey(),
+  churchId: integer("church_id").references(() => churches.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   trigger: text("trigger").notNull(), // novo_visitante | aniversariante | relatorio_pendente | lembrete_escala | ausencia_celula | agradecimento_dizimo | pedido_oracao
   aiEnabled: boolean("ai_enabled").notNull().default(true),
@@ -254,6 +288,7 @@ export const whatsappAutomations = pgTable("whatsapp_automations", {
 
 export const whatsappMessages = pgTable("whatsapp_messages", {
   id: serial("id").primaryKey(),
+  churchId: integer("church_id").references(() => churches.id, { onDelete: "cascade" }),
   contactName: text("contact_name").notNull(),
   contactPhone: text("contact_phone").notNull(),
   memberId: integer("member_id").references(() => members.id, { onDelete: "set null" }),
@@ -267,6 +302,7 @@ export const whatsappMessages = pgTable("whatsapp_messages", {
 
 export const cellPosts = pgTable("cell_posts", {
   id: serial("id").primaryKey(),
+  churchId: integer("church_id").references(() => churches.id, { onDelete: "cascade" }),
   cellGroupId: integer("cell_group_id").references(() => cellGroups.id, {
     onDelete: "cascade",
   }),

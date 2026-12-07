@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { desc } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { cellGroups, families, members } from "@/db/schema";
@@ -36,17 +36,23 @@ const memberCreateSchema = z.object({
 });
 
 export async function GET(req: Request) {
+  const auth = await requireStaffSession();
+  if (auth.error) return auth.error;
+
   try {
     await ensureSeeded();
+    const cid = auth.session.churchId;
     const { searchParams } = new URL(req.url);
     const search = (searchParams.get("search") || "").trim().toLowerCase();
     const status = searchParams.get("status") || "";
     const cellId = searchParams.get("cellId") || "";
 
     const [allMembers, allFamilies, allCells] = await Promise.all([
-      db.select().from(members).orderBy(desc(members.id)),
-      db.select().from(families),
-      db.select().from(cellGroups),
+      cid
+        ? db.select().from(members).where(eq(members.churchId, cid)).orderBy(desc(members.id))
+        : db.select().from(members).orderBy(desc(members.id)),
+      cid ? db.select().from(families).where(eq(families.churchId, cid)) : db.select().from(families),
+      cid ? db.select().from(cellGroups).where(eq(cellGroups.churchId, cid)) : db.select().from(cellGroups),
     ]);
 
     const familyMap = new Map(allFamilies.map((f) => [f.id, f.name]));
@@ -111,6 +117,7 @@ export async function POST(req: Request) {
     const [created] = await db
       .insert(members)
       .values({
+        churchId: auth.session.churchId ?? null,
         code,
         fullName: d.fullName.trim(),
         email: d.email?.trim() || null,

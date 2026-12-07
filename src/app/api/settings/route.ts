@@ -31,9 +31,15 @@ const settingsSchema = z.object({
 });
 
 export async function GET() {
+  const auth = await requireStaffSession();
+  if (auth.error) return auth.error;
+
   try {
     await ensureSeeded();
-    const [row] = await db.select().from(churchSettings).limit(1);
+    const cid = auth.session.churchId;
+    const [row] = cid
+      ? await db.select().from(churchSettings).where(eq(churchSettings.churchId, cid)).limit(1)
+      : await db.select().from(churchSettings).limit(1);
     return NextResponse.json({ settings: row });
   } catch (err) {
     console.error("Settings GET error:", err);
@@ -56,7 +62,10 @@ export async function PATCH(req: Request) {
       );
     }
 
-    const [existing] = await db.select().from(churchSettings).limit(1);
+    const cid = auth.session.churchId;
+    const [existing] = cid
+      ? await db.select().from(churchSettings).where(eq(churchSettings.churchId, cid)).limit(1)
+      : await db.select().from(churchSettings).limit(1);
     if (!existing) {
       return NextResponse.json({ error: "Configuração não encontrada." }, { status: 404 });
     }

@@ -33,36 +33,57 @@ const createPostSchema = z.object({
 const MEMBER_ALLOWED_CATEGORIES = new Set(["testemunho", "oracao"]);
 
 export async function GET(req: Request) {
+  const auth = await requireSession();
+  if (auth.error) return auth.error;
+
   try {
     await ensureSeeded();
-    const session = await getSession();
+    const session = auth.session;
+    const cid = session.churchId;
     const { searchParams } = new URL(req.url);
     const requestedCellId = searchParams.get("cellId");
     const categoryFilter = searchParams.get("category") || "todas";
 
     const [allPosts, allComments, allCells, userReactions] = await Promise.all([
-      db
-        .select()
-        .from(cellPosts)
-        .orderBy(desc(cellPosts.pinned), desc(cellPosts.id)),
-      db.select().from(cellPostComments).orderBy(asc(cellPostComments.id)),
-      db
-        .select({
-          id: cellGroups.id,
-          name: cellGroups.name,
-          network: cellGroups.network,
-          neighborhood: cellGroups.neighborhood,
-          leaderName: cellGroups.leaderName,
-          dayOfWeek: cellGroups.dayOfWeek,
-          meetingTime: cellGroups.meetingTime,
-        })
-        .from(cellGroups),
-      session
+      cid
         ? db
             .select()
-            .from(cellPostReactions)
-            .where(eq(cellPostReactions.userId, session.userId))
-        : Promise.resolve([]),
+            .from(cellPosts)
+            .where(eq(cellPosts.churchId, cid))
+            .orderBy(desc(cellPosts.pinned), desc(cellPosts.id))
+        : db
+            .select()
+            .from(cellPosts)
+            .orderBy(desc(cellPosts.pinned), desc(cellPosts.id)),
+      db.select().from(cellPostComments).orderBy(asc(cellPostComments.id)),
+      cid
+        ? db
+            .select({
+              id: cellGroups.id,
+              name: cellGroups.name,
+              network: cellGroups.network,
+              neighborhood: cellGroups.neighborhood,
+              leaderName: cellGroups.leaderName,
+              dayOfWeek: cellGroups.dayOfWeek,
+              meetingTime: cellGroups.meetingTime,
+            })
+            .from(cellGroups)
+            .where(eq(cellGroups.churchId, cid))
+        : db
+            .select({
+              id: cellGroups.id,
+              name: cellGroups.name,
+              network: cellGroups.network,
+              neighborhood: cellGroups.neighborhood,
+              leaderName: cellGroups.leaderName,
+              dayOfWeek: cellGroups.dayOfWeek,
+              meetingTime: cellGroups.meetingTime,
+            })
+            .from(cellGroups),
+      db
+        .select()
+        .from(cellPostReactions)
+        .where(eq(cellPostReactions.userId, session.userId)),
     ]);
 
     const cellMap = new Map(allCells.map((c) => [c.id, c]));
@@ -192,6 +213,7 @@ export async function POST(req: Request) {
     const [created] = await db
       .insert(cellPosts)
       .values({
+        churchId: auth.session.churchId ?? null,
         cellGroupId: targetCellId,
         visibility: targetCellId === null ? "igreja" : "celula",
         category: d.category,

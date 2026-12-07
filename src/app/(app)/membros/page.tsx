@@ -122,6 +122,12 @@ function MembrosContent() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
 
+  const [accessTarget, setAccessTarget] = useState<MemberRow | null>(null);
+  const [accessEmail, setAccessEmail] = useState("");
+  const [accessPassword, setAccessPassword] = useState("");
+  const [accessRole, setAccessRole] = useState<"membro" | "lider" | "pastor" | "tesoureiro" | "secretaria">("membro");
+  const [savingAccess, setSavingAccess] = useState(false);
+
   const load = useCallback(async () => {
     const qs = new URLSearchParams();
     if (search.trim()) qs.set("search", search.trim());
@@ -549,28 +555,146 @@ function MembrosContent() {
               </div>
             )}
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--line)]">
-              <button
-                type="button"
-                onClick={() => void handleDelete(viewing)}
-                className="rcs-btn-ghost px-4 py-2 text-xs text-[var(--bad)]"
-              >
-                Excluir
-              </button>
+            <div className="flex items-center justify-between flex-wrap gap-2 pt-2 border-t border-[var(--line)]">
               <button
                 type="button"
                 onClick={() => {
                   const target = viewing;
                   setViewing(null);
-                  openEdit(target);
+                  setAccessTarget(target);
+                  setAccessEmail(target.email || "");
+                  setAccessPassword("");
+                  setAccessRole(
+                    target.role === "lider_celula" || target.role === "co_lider"
+                      ? "lider"
+                      : target.role === "pastor"
+                      ? "pastor"
+                      : "membro"
+                  );
                 }}
-                className="rcs-btn-primary px-5 py-2 text-xs"
+                className="rcs-btn-sig px-4 py-2 text-xs font-semibold"
               >
-                Editar ficha
+                Liberar Acesso ao App
               </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleDelete(viewing)}
+                  className="rcs-btn-ghost px-4 py-2 text-xs text-[var(--bad)]"
+                >
+                  Excluir
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = viewing;
+                    setViewing(null);
+                    openEdit(target);
+                  }}
+                  className="rcs-btn-primary px-5 py-2 text-xs"
+                >
+                  Editar ficha
+                </button>
+              </div>
             </div>
           </div>
         )}
+      </Modal>
+
+      {/* Create Access Modal (only church staff can create member logins) */}
+      <Modal
+        open={Boolean(accessTarget)}
+        onClose={() => setAccessTarget(null)}
+        title={`Liberar Acesso · ${accessTarget?.fullName || ""}`}
+        subtitle="Crie o login para o membro acessar o Mural da Célula, Escalas e PIX."
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!accessTarget) return;
+            setSavingAccess(true);
+            try {
+              const res = await fetch("/api/auth/register", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  name: accessTarget.fullName,
+                  email: accessEmail,
+                  password: accessPassword,
+                  phone: accessTarget.phone,
+                  role: accessRole,
+                  memberId: accessTarget.id,
+                  cellGroupId: accessTarget.cellGroupId,
+                }),
+              });
+              const data = await res.json();
+              if (!res.ok) {
+                toast(data.error || "Não foi possível criar o acesso.", "bad");
+                return;
+              }
+              toast(`Acesso criado para ${accessTarget.fullName}!`, "good");
+              setAccessTarget(null);
+            } finally {
+              setSavingAccess(false);
+            }
+          }}
+          className="space-y-3.5"
+        >
+          <Field label="E-mail de login" required>
+            <input
+              type="email"
+              required
+              value={accessEmail}
+              onChange={(e) => setAccessEmail(e.target.value)}
+              placeholder="membro@email.com"
+              className="rcs-input w-full h-10 px-3 text-sm"
+            />
+          </Field>
+          <Field label="Senha inicial (mín. 6 caracteres)" required>
+            <input
+              type="password"
+              required
+              minLength={6}
+              value={accessPassword}
+              onChange={(e) => setAccessPassword(e.target.value)}
+              placeholder="••••••"
+              className="rcs-input w-full h-10 px-3 text-sm"
+            />
+          </Field>
+          <Field label="Nível de acesso">
+            <select
+              value={accessRole}
+              onChange={(e) =>
+                setAccessRole(
+                  e.target.value as "membro" | "lider" | "pastor" | "tesoureiro" | "secretaria"
+                )
+              }
+              className="rcs-input w-full h-10 px-3 text-sm"
+            >
+              <option value="membro">Membro (Mural, Célula, Escalas e PIX)</option>
+              <option value="lider">Líder de Célula</option>
+              <option value="secretaria">Secretaria</option>
+              <option value="tesoureiro">Tesouraria</option>
+              <option value="pastor">Pastor</option>
+            </select>
+          </Field>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setAccessTarget(null)}
+              className="rcs-btn-ghost px-4 py-2 text-xs"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={savingAccess}
+              className="rcs-btn-sig px-5 py-2 text-xs"
+            >
+              {savingAccess ? "Criando..." : "Criar acesso"}
+            </button>
+          </div>
+        </form>
       </Modal>
 
       {/* Create / Edit Modal */}

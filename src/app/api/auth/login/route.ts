@@ -7,6 +7,8 @@ import { ensureSeeded } from "@/db/ensure-seed";
 import {
   attachSessionCookie,
   createSessionToken,
+  getChurchAccessStatus,
+  isSuperAdminRole,
   verifyPassword,
 } from "@/lib/auth";
 
@@ -44,10 +46,34 @@ export async function POST(req: Request) {
       );
     }
 
+    let churchStatus: string | null = null;
+    let churchName: string | null = null;
+    if (!isSuperAdminRole(user.role) && user.churchId) {
+      const church = await getChurchAccessStatus(user.churchId);
+      if (church) {
+        churchStatus = church.status;
+        churchName = church.name;
+        if (church.status === "suspenso" || church.status === "cancelado") {
+          return NextResponse.json(
+            {
+              error:
+                church.suspendedReason ||
+                "Acesso suspenso ou cancelado por pendência financeira. Entre em contato com o suporte.",
+              code: "CHURCH_SUSPENDED",
+            },
+            { status: 403 }
+          );
+        }
+      }
+    }
+
     const token = createSessionToken(user);
     const res = NextResponse.json({
       user: {
         id: user.id,
+        churchId: user.churchId,
+        churchStatus,
+        churchName,
         name: user.name,
         email: user.email,
         role: user.role,
@@ -55,7 +81,7 @@ export async function POST(req: Request) {
         avatarInitials: user.avatarInitials,
         memberId: user.memberId,
         cellGroupId: user.cellGroupId,
-        isDemo: user.isDemo,
+        isDemo: false,
       },
     });
     return attachSessionCookie(res, token);

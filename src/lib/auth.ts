@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { users } from "@/db/schema";
+import { churches, users } from "@/db/schema";
 
 export const SESSION_COOKIE_NAME = "rcs_church_session";
 export const LOGGED_OUT_COOKIE_NAME = "rcs_logged_out";
@@ -12,6 +12,7 @@ const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7; // 7 days
 
 export interface SessionPayload {
   userId: number;
+  churchId: number | null;
   email: string;
   name: string;
   role: string;
@@ -24,6 +25,7 @@ export interface SessionPayload {
 }
 
 export const STAFF_ROLES = new Set([
+  "superadmin",
   "admin",
   "pastor",
   "lider",
@@ -33,6 +35,10 @@ export const STAFF_ROLES = new Set([
 
 export function isStaffRole(role?: string | null): boolean {
   return Boolean(role && STAFF_ROLES.has(role));
+}
+
+export function isSuperAdminRole(role?: string | null): boolean {
+  return role === "superadmin";
 }
 
 function getSecret(): string {
@@ -49,6 +55,7 @@ function sign(data: string): string {
 
 export function createSessionToken(user: {
   id: number;
+  churchId?: number | null;
   email: string;
   name: string;
   role: string;
@@ -60,6 +67,7 @@ export function createSessionToken(user: {
 }): string {
   const payload: SessionPayload = {
     userId: user.id,
+    churchId: user.churchId ?? null,
     email: user.email,
     name: user.name,
     role: user.role,
@@ -160,6 +168,22 @@ export function clearSessionCookie(res: NextResponse): NextResponse {
   return res;
 }
 
+export async function getChurchAccessStatus(churchId: number | null) {
+  if (!churchId) return null;
+  const rows = await db
+    .select({
+      id: churches.id,
+      name: churches.name,
+      status: churches.status,
+      suspendedReason: churches.suspendedReason,
+      billingDueDate: churches.billingDueDate,
+    })
+    .from(churches)
+    .where(eq(churches.id, churchId))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
 export async function requireSession(): Promise<
   { session: SessionPayload; error?: never } | { session?: never; error: NextResponse }
 > {
@@ -167,10 +191,26 @@ export async function requireSession(): Promise<
   if (!session) {
     return {
       error: NextResponse.json(
-        { error: "Sessão expirada ou não autenticada. Faça login ou acesse a demonstração." },
+        { error: "Sessão expirada ou não autenticada. Faça login para continuar." },
         { status: 401 }
       ),
     };
+  }
+  if (!isSuperAdminRole(session.role) && session.churchId) {
+    const church = await getChurchAccessStatus(session.churchId);
+    if (church && (church.status === "suspenso" || church.status === "cancelado")) {
+      return {
+        error: NextResponse.json(
+          {
+            error:
+              church.suspendedReason ||
+              "Acesso suspenso ou cancelado por pendência financeira. Entre em contato com a administração do sistema.",
+            code: "CHURCH_SUSPENDED",
+          },
+          { status: 403 }
+        ),
+      };
+    }
   }
   return { session };
 }
@@ -183,7 +223,23 @@ export async function requireStaffSession(): Promise<
   if (!isStaffRole(result.session.role)) {
     return {
       error: NextResponse.json(
-        { error: "Acesso restrito à liderança e equipe administrativa da RCS Church." },
+        { error: "Acesso restrito à liderança e equipe administrativa da igreja." },
+        { status: 403 }
+      ),
+    };
+  }
+  return result;
+}
+
+export async function requireSuperAdminSession(): Promise<
+  { session: SessionPayload; error?: never } | { session?: never; error: NextResponse }
+> {
+  const result = await requireSession();
+  if (result.error) return result;
+  if (!isSuperAdminRole(result.session.role)) {
+    return {
+      error: NextResponse.json(
+        { error: "Acesso exclusivo do administrador geral da plataforma SaaS." },
         { status: 403 }
       ),
     };
@@ -196,6 +252,7 @@ export async function getCurrentUserFromDb(session: SessionPayload | null) {
   const rows = await db
     .select({
       id: users.id,
+      churchId: users.churchId,
       name: users.name,
       email: users.email,
       role: users.role,
@@ -210,5 +267,29 @@ export async function getCurrentUserFromDb(session: SessionPayload | null) {
     .from(users)
     .where(eq(users.id, session.userId))
     .limit(1);
-  return rows[0] ?? null;
+  const user = rows[0] ?? null;
+  if (!user || !user.active) return null;
+
+  let churchStatus: string | null = null;
+  let churchName: string | null = null;
+  let churchSuspendedReason: string | null = null;
+  let billingDueDate: string | null = null;
+
+  if (user.churchId) {
+    const church = await getChurchAccessStatus(user.churchId);
+    if (church) {
+      churchStatus = church.status;
+      churchName = church.name;
+      churchSuspendedReason = church.suspendedReason;
+      billingDueDate = church.billingDueDate;
+    }
+  }
+
+  return {
+    ...user,
+    churchStatus,
+    churchName,
+    churchSuspendedReason,
+    billingDueDate,
+  };
 }

@@ -13,8 +13,10 @@ function getPool(): Pool {
     throw new Error("DATABASE_URL is required");
   }
   if (!globalForDb.__arenaNextJsPostgresqlPool) {
+    const isSupabase = databaseUrl.includes("supabase.com") || databaseUrl.includes("supabase.co");
     globalForDb.__arenaNextJsPostgresqlPool = new Pool({
       connectionString: databaseUrl,
+      ...(isSupabase ? { ssl: { rejectUnauthorized: false } } : {}),
     });
   }
   return globalForDb.__arenaNextJsPostgresqlPool;

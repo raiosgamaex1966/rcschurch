@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { desc } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { cellGroups, cellReports, members } from "@/db/schema";
@@ -25,12 +25,24 @@ const cellCreateSchema = z.object({
 });
 
 export async function GET() {
+  const auth = await requireStaffSession();
+  if (auth.error) return auth.error;
+
   try {
     await ensureSeeded();
+    const cid = auth.session.churchId;
     const [allCells, allMembers, allReports] = await Promise.all([
-      db.select().from(cellGroups).orderBy(desc(cellGroups.id)),
-      db.select().from(members),
-      db.select().from(cellReports).orderBy(desc(cellReports.meetingDate), desc(cellReports.id)),
+      cid
+        ? db.select().from(cellGroups).where(eq(cellGroups.churchId, cid)).orderBy(desc(cellGroups.id))
+        : db.select().from(cellGroups).orderBy(desc(cellGroups.id)),
+      cid ? db.select().from(members).where(eq(members.churchId, cid)) : db.select().from(members),
+      cid
+        ? db
+            .select()
+            .from(cellReports)
+            .where(eq(cellReports.churchId, cid))
+            .orderBy(desc(cellReports.meetingDate), desc(cellReports.id))
+        : db.select().from(cellReports).orderBy(desc(cellReports.meetingDate), desc(cellReports.id)),
     ]);
 
     const enrichedCells = allCells.map((cell) => {
@@ -111,6 +123,7 @@ export async function POST(req: Request) {
     const [created] = await db
       .insert(cellGroups)
       .values({
+        churchId: auth.session.churchId ?? null,
         name: d.name.trim(),
         network: d.network.trim(),
         leaderName: d.leaderName.trim(),

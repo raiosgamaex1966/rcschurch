@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { asc, desc } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import {
   assets,
@@ -17,12 +17,17 @@ import {
   whatsappMessages,
 } from "@/db/schema";
 import { ensureSeeded } from "@/db/ensure-seed";
+import { requireStaffSession } from "@/lib/auth";
 
 const MONTH_NAMES = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 
 export async function GET() {
+  const auth = await requireStaffSession();
+  if (auth.error) return auth.error;
+
   try {
     await ensureSeeded();
+    const cid = auth.session.churchId;
 
     const [
       allMembers,
@@ -39,19 +44,31 @@ export async function GET() {
       recentMessages,
       [settings],
     ] = await Promise.all([
-      db.select().from(members),
-      db.select().from(families),
-      db.select().from(cellGroups),
-      db.select().from(cellReports).orderBy(desc(cellReports.meetingDate)),
-      db.select().from(ministries),
-      db.select().from(ministrySchedules).orderBy(asc(ministrySchedules.eventDate)),
-      db.select().from(transactions).orderBy(desc(transactions.transactionDate), desc(transactions.id)),
-      db.select().from(secretaryDocuments).orderBy(desc(secretaryDocuments.createdAt)),
-      db.select().from(assets),
-      db.select().from(events).orderBy(asc(events.startDate)),
-      db.select().from(whatsappAutomations),
-      db.select().from(whatsappMessages).orderBy(desc(whatsappMessages.createdAt)).limit(6),
-      db.select().from(churchSettings).limit(1),
+      cid ? db.select().from(members).where(eq(members.churchId, cid)) : db.select().from(members),
+      cid ? db.select().from(families).where(eq(families.churchId, cid)) : db.select().from(families),
+      cid ? db.select().from(cellGroups).where(eq(cellGroups.churchId, cid)) : db.select().from(cellGroups),
+      cid
+        ? db.select().from(cellReports).where(eq(cellReports.churchId, cid)).orderBy(desc(cellReports.meetingDate))
+        : db.select().from(cellReports).orderBy(desc(cellReports.meetingDate)),
+      cid ? db.select().from(ministries).where(eq(ministries.churchId, cid)) : db.select().from(ministries),
+      cid
+        ? db.select().from(ministrySchedules).where(eq(ministrySchedules.churchId, cid)).orderBy(asc(ministrySchedules.eventDate))
+        : db.select().from(ministrySchedules).orderBy(asc(ministrySchedules.eventDate)),
+      cid
+        ? db.select().from(transactions).where(eq(transactions.churchId, cid)).orderBy(desc(transactions.transactionDate), desc(transactions.id))
+        : db.select().from(transactions).orderBy(desc(transactions.transactionDate), desc(transactions.id)),
+      cid
+        ? db.select().from(secretaryDocuments).where(eq(secretaryDocuments.churchId, cid)).orderBy(desc(secretaryDocuments.createdAt))
+        : db.select().from(secretaryDocuments).orderBy(desc(secretaryDocuments.createdAt)),
+      cid ? db.select().from(assets).where(eq(assets.churchId, cid)) : db.select().from(assets),
+      cid ? db.select().from(events).where(eq(events.churchId, cid)).orderBy(asc(events.startDate)) : db.select().from(events).orderBy(asc(events.startDate)),
+      cid ? db.select().from(whatsappAutomations).where(eq(whatsappAutomations.churchId, cid)) : db.select().from(whatsappAutomations),
+      cid
+        ? db.select().from(whatsappMessages).where(eq(whatsappMessages.churchId, cid)).orderBy(desc(whatsappMessages.createdAt)).limit(6)
+        : db.select().from(whatsappMessages).orderBy(desc(whatsappMessages.createdAt)).limit(6),
+      cid
+        ? db.select().from(churchSettings).where(eq(churchSettings.churchId, cid)).limit(1)
+        : db.select().from(churchSettings).limit(1),
     ]);
 
     const now = new Date();

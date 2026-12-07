@@ -11,17 +11,25 @@ import {
   secretaryDocuments,
 } from "@/db/schema";
 import { ensureSeeded } from "@/db/ensure-seed";
-import { getSession, isStaffRole } from "@/lib/auth";
+import { isStaffRole, requireSession } from "@/lib/auth";
 
 export async function GET(req: Request) {
+  const auth = await requireSession();
+  if (auth.error) return auth.error;
+
   try {
     await ensureSeeded();
-    const session = await getSession();
+    const session = auth.session;
+    const churchId = session.churchId;
     const { searchParams } = new URL(req.url);
     const previewCellId = searchParams.get("cellId");
 
-    const allCells = await db.select().from(cellGroups);
-    const [settings] = await db.select().from(churchSettings).limit(1);
+    const allCells = churchId
+      ? await db.select().from(cellGroups).where(eq(cellGroups.churchId, churchId))
+      : await db.select().from(cellGroups);
+    const [settings] = churchId
+      ? await db.select().from(churchSettings).where(eq(churchSettings.churchId, churchId)).limit(1)
+      : await db.select().from(churchSettings).limit(1);
 
     // Choose which cell to showcase for the user
     let targetCellId: number | null = session?.cellGroupId ?? null;
